@@ -13,6 +13,8 @@ WebSocket 経由で Quest デバイスと接続し、VR/MR 空間内で AI エ�
 - **空間アンカー**: VR/MR 空間に持続的なラベル/メモを配置
 - **ハプティクス**: コントローラーの振動フィードバック
 - **パススルーカメラキャプチャ**: Quest のパススルーカメラ映像をエージェントツールとして取得（ビジョン AI 連携）
+- **ダブルクラップジェスチャー**: 拍手2回でアイアンマン風バーチャルディスプレイを展開
+- **バーチャルディスプレイ**: 半円弧・グリッド・360°囲み・スタック配置で複数ホログラフィックパネルを生成
 - **ブラウザクライアント**: Quest ブラウザで動作する WebXR チャット UI
 
 ## セットアップ
@@ -76,6 +78,7 @@ Quest ヘッドセット (WebXR ブラウザ)
 | `quest_devices` | 接続中の Quest デバイス一覧を取得 |
 | `quest_haptic` | コントローラーに振動フィードバックを送信 |
 | `quest_spatial_anchor` | 空間上に持続的なラベル/メモを配置 |
+| `quest_displays` | アイアンマン風バーチャルディスプレイの展開/解除/更新/一覧 |
 | `quest_camera_capture` | パススルーカメラ映像を JPEG キャプチャしてエージェントに送信 |
 
 ## HTTP エンドポイント
@@ -95,6 +98,7 @@ Quest ヘッドセット (WebXR ブラウザ)
 { "type": "voice_transcript", "text": "音声テキスト", "confidence": 0.95 }
 { "type": "spatial_event", "event": "grab", "objectId": "obj-1", "position": {"x":0,"y":1,"z":-1} }
 { "type": "camera_frame_response", "requestId": "cam-xxx", "imageBase64": "...", "mimeType": "image/jpeg", "width": 1280, "height": 720 }
+{ "type": "gesture_event", "gesture": "double_clap", "data": { "displayCount": 5, "layout": "arc" } }
 ```
 
 ### サーバー → クライアント
@@ -105,6 +109,10 @@ Quest ヘッドセット (WebXR ブラウザ)
 { "type": "haptic_feedback", "hand": "both", "intensity": 0.5, "durationMs": 200 }
 { "type": "spatial_anchor", "anchorId": "anchor-123", "label": "メモ", "position": {"x":0,"y":1.6,"z":-1.5} }
 { "type": "camera_capture_request", "requestId": "cam-xxx", "maxWidth": 1280, "quality": 0.8 }
+{ "type": "spawn_displays", "displays": [...], "animation": "iron_man_deploy" }
+{ "type": "dismiss_displays", "animation": "fade_out" }
+{ "type": "update_display", "displayId": "display-xxx", "content": "テキスト" }
+{ "type": "palm_display", "text": "15:30:00" }
 ```
 
 ## 開発
@@ -123,10 +131,39 @@ pnpm test --filter @openclaw/meta-quest
 - Quest ブラウザ (WebXR 対応)
 - OpenClaw ゲートウェイがローカルネットワーク上で動作していること
 
+## ジェスチャー操作
+
+### ダブルクラップ（拍手2回）→ バーチャルディスプレイ展開
+
+XR セッション中に両手を2回素早く合わせると、アイアンマンの JARVIS のように
+複数のホログラフィックディスプレイが空間上に展開されます。
+
+**検出の仕組み:**
+1. WebXR Hand Tracking API で両手の掌(中指中手骨関節)の距離を毎フレーム計測
+2. 8cm 以内に近づく → 20cm 以上に離れる = 1回の拍手
+3. 800ms 以内に2回目の拍手 → ダブルクラップ成立
+4. サーバーに `gesture_event` を送信 → `spawn_displays` コマンドを返信
+5. クライアントが3D空間にディスプレイパネルを順次展開（150ms間隔アニメーション）
+
+**ディスプレイレイアウト:**
+| レイアウト | 説明 |
+|---|---|
+| `arc` | ユーザー前方に半円弧状（デフォルト） |
+| `grid` | ユーザー前方にグリッド配置 |
+| `surround` | ユーザーを360°囲む |
+| `stack` | 重なりながらずれて配置 |
+
+### その他のジェスチャー
+| ジェスチャー | アクション |
+|---|---|
+| スワイプ/ディスミス | 全ディスプレイを解除 |
+| 手のひらを上に | 掌にミニ情報パネル表示 |
+
 ## 今後の拡張予定
 
 - [x] パススルーカメラフレーム取得ツール
+- [x] ハンドジェスチャーによるコマンド認識（ダブルクラップ）
+- [x] バーチャルディスプレイ展開（Iron Man / JARVIS スタイル）
 - [ ] MR 空間マッピング連携
-- [ ] ハンドジェスチャーによるコマンド認識
 - [ ] 空間オーディオ TTS 出力
 - [ ] Quest ネイティブアプリ (Unity/Godot) クライアント

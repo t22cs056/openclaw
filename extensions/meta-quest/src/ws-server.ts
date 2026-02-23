@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import type { IncomingMessage } from "node:http";
 import { getMetaQuestRuntime } from "./runtime.js";
+import { handleGestureEvent, type GestureEvent } from "./gestures.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -14,7 +15,7 @@ export type QuestDevice = {
 };
 
 export type QuestInboundMessage = {
-  type: "user_message" | "voice_transcript" | "spatial_event" | "camera_frame";
+  type: "user_message" | "voice_transcript" | "spatial_event" | "camera_frame" | "gesture_event";
   text?: string;
   data?: unknown;
 };
@@ -227,6 +228,18 @@ export function startWsServer(options: WsServerOptions): void {
       // --- Camera frame response (resolve pending capture request) ---
       if (msg.type === "camera_frame_response") {
         handleCameraFrameResponse(msg);
+        return;
+      }
+
+      // --- Gesture events (hand tracking clap, swipe, etc.) ---
+      if (msg.type === "gesture_event") {
+        const gesture: GestureEvent = {
+          type: typeof msg.gesture === "string" ? msg.gesture as GestureEvent["type"] : "double_clap",
+          deviceId,
+          timestamp: Date.now(),
+          data: typeof msg.data === "object" && msg.data !== null ? msg.data as Record<string, unknown> : undefined,
+        };
+        handleGestureEvent(deviceId, gesture);
         return;
       }
 

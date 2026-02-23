@@ -5,6 +5,12 @@ import {
   sendToDevice,
   requestCameraFrame,
 } from "./ws-server.js";
+import {
+  generateDisplayLayout,
+  getActiveDisplays,
+  clearActiveDisplays,
+  type DisplayLayout,
+} from "./gestures.js";
 
 /**
  * Register Meta Quest-specific agent tools.
@@ -216,6 +222,146 @@ export function registerMetaQuestTools(api: OpenClawPluginApi): void {
       },
     },
     { name: "quest_spatial_anchor" },
+  );
+
+  // --- Tool: quest_displays — Deploy/dismiss Iron Man-style virtual displays ---
+  api.registerTool(
+    {
+      name: "quest_displays",
+      label: "Quest Displays",
+      description:
+        "Deploy or dismiss multiple virtual holographic displays in the user's VR/MR space, " +
+        "Iron Man / JARVIS style. Displays can be arranged in an arc, grid, surround (360°), " +
+        "or stack layout. Each display can show text content. " +
+        "The user can also trigger this by clapping twice (double-clap gesture). " +
+        "Use action='spawn' to create displays, 'dismiss' to remove them, " +
+        "'update' to change content on a specific display, or 'list' to see active displays.",
+      parameters: {
+        type: "object" as const,
+        properties: {
+          action: {
+            type: "string" as const,
+            description: "Action: 'spawn', 'dismiss', 'update', or 'list'.",
+          },
+          count: {
+            type: "number" as const,
+            description: "Number of displays to spawn (1-12). Default: 5.",
+          },
+          layout: {
+            type: "string" as const,
+            description: "Layout: 'arc' (semicircle), 'grid', 'surround' (360°), or 'stack'. Default: 'arc'.",
+          },
+          displayId: {
+            type: "string" as const,
+            description: "Target display ID (for 'update' action).",
+          },
+          content: {
+            type: "string" as const,
+            description: "Text content to show on a display (for 'update' action or to label 'spawn' displays).",
+          },
+          deviceId: {
+            type: "string" as const,
+            description: "Target device ID. Omit to use the first connected device.",
+          },
+        },
+        required: ["action"],
+      },
+      async execute(_toolCallId: string, params: Record<string, unknown>) {
+        const action = String(params.action ?? "spawn");
+        const deviceId = typeof params.deviceId === "string" ? params.deviceId : undefined;
+
+        // Resolve target device
+        let targetDeviceId = deviceId;
+        if (!targetDeviceId) {
+          const devices = getConnectedDevices();
+          if (devices.length === 0) {
+            return json({ ok: false, error: "No Meta Quest devices connected." });
+          }
+          targetDeviceId = devices[0].id;
+        }
+
+        switch (action) {
+          case "spawn": {
+            const count = Math.min(12, Math.max(1, Number(params.count ?? 5)));
+            const layout = (typeof params.layout === "string" ? params.layout : "arc") as DisplayLayout;
+            const content = typeof params.content === "string" ? params.content : undefined;
+
+            const displays = generateDisplayLayout(count, layout);
+            if (content) {
+              displays.forEach((d) => { d.content = content; });
+            }
+
+            sendToDevice(
+              targetDeviceId,
+              JSON.stringify({
+                type: "spawn_displays",
+                displays,
+                animation: "iron_man_deploy",
+                timestamp: Date.now(),
+              }),
+            );
+
+            return json({
+              ok: true,
+              action: "spawn",
+              count: displays.length,
+              layout,
+              displays: displays.map((d) => ({ id: d.id, label: d.label, position: d.position })),
+            });
+          }
+
+          case "dismiss": {
+            clearActiveDisplays(targetDeviceId);
+            sendToDevice(
+              targetDeviceId,
+              JSON.stringify({
+                type: "dismiss_displays",
+                animation: "fade_out",
+                timestamp: Date.now(),
+              }),
+            );
+            return json({ ok: true, action: "dismiss" });
+          }
+
+          case "update": {
+            const displayId = typeof params.displayId === "string" ? params.displayId : undefined;
+            const content = typeof params.content === "string" ? params.content : undefined;
+            if (!displayId) {
+              return json({ ok: false, error: "displayId is required for update action." });
+            }
+            sendToDevice(
+              targetDeviceId,
+              JSON.stringify({
+                type: "update_display",
+                displayId,
+                content: content ?? "",
+                timestamp: Date.now(),
+              }),
+            );
+            return json({ ok: true, action: "update", displayId });
+          }
+
+          case "list": {
+            const displays = getActiveDisplays(targetDeviceId);
+            return json({
+              ok: true,
+              action: "list",
+              count: displays.length,
+              displays: displays.map((d) => ({
+                id: d.id,
+                label: d.label,
+                position: d.position,
+                content: d.content,
+              })),
+            });
+          }
+
+          default:
+            return json({ ok: false, error: `Unknown action: ${action}. Use spawn, dismiss, update, or list.` });
+        }
+      },
+    },
+    { name: "quest_displays" },
   );
 
   // --- Tool: quest_camera_capture — Capture passthrough/camera frame from Quest ---
