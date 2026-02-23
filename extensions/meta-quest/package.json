@@ -1,0 +1,33 @@
+{
+  "name": "@openclaw/meta-quest",
+  "version": "2026.2.22",
+  "private": true,
+  "description": "OpenClaw Meta Quest VR/MR channel plugin — interact with your AI assistant in immersive space",
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "openclaw": "workspace:*"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "channel": {
+      "id": "meta-quest",
+      "label": "Meta Quest",
+      "selectionLabel": "Meta Quest (VR/MR)",
+      "docsPath": "/channels/meta-quest",
+      "docsLabel": "meta-quest",
+      "blurb": "Interact with your AI assistant in VR/MR via Meta Quest headset.",
+      "order": 95,
+      "quickstartAllowFrom": false
+    },
+    "install": {
+      "npmSpec": "@openclaw/meta-quest",
+      "localPath": "extensions/meta-quest",
+      "defaultChoice": "npm"
+    }
+  }
+}
